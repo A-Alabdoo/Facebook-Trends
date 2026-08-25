@@ -9,7 +9,7 @@ from urllib.parse import quote
 
 from scrapling.fetchers import DynamicSession
 
-from config import KEYWORDS_FILE, MAX_IDLE_SCROLLS, POSTS_LIMIT, RAW_POSTS_FILE
+from config import KEYWORDS_FILE, LOGIN_WAIT_SECONDS, MAX_IDLE_SCROLLS, POSTS_LIMIT, RAW_POSTS_FILE
 
 
 def load_existing_posts() -> list:
@@ -39,6 +39,47 @@ def read_keywords() -> list:
 def build_search_url(keyword: str) -> str:
     """Build the Facebook search URL for a specific keyword."""
     return f"https://www.facebook.com/search/posts/?q={quote(keyword)}"
+
+
+def page_has_selector(page, selector: str) -> bool:
+    try:
+        return page.locator(selector).first.count() > 0
+    except Exception:
+        return False
+
+
+def needs_login(page) -> bool:
+    """Detect whether Facebook is asking for a manual login."""
+    try:
+        url = page.url.lower()
+    except Exception:
+        url = ""
+    if "facebook.com/login" in url or "facebook.com/checkpoint" in url:
+        return True
+    return page_has_selector(page, 'input[name="email"]') or page_has_selector(page, 'input[name="pass"]')
+
+
+def wait_for_manual_login(page, keyword: str) -> None:
+    """Wait for the user to log in manually, then return to the keyword search."""
+    if not needs_login(page):
+        return
+
+    print("Facebook login is required. Please log in manually in the opened browser window.")
+    print(f"The scraper will wait up to {LOGIN_WAIT_SECONDS} seconds, then continue automatically.")
+    deadline = time.time() + LOGIN_WAIT_SECONDS
+    while time.time() < deadline:
+        page.wait_for_timeout(3000)
+        if not needs_login(page):
+            search_url = build_search_url(keyword)
+            try:
+                page.goto(search_url, wait_until="domcontentloaded", timeout=60000)
+            except Exception:
+                pass
+            page.wait_for_timeout(3000)
+            print("Facebook login detected. Continuing extraction...")
+            return
+
+    raise TimeoutError("Timed out while waiting for manual Facebook login.")
 
 
 def normalize_date(raw: str) -> str:
@@ -330,6 +371,7 @@ def make_page_action(keyword: str):
     """Build a page-action callback for the given keyword."""
 
     def _run(page) -> None:
+        wait_for_manual_login(page, keyword)
         scrape_posts(page, keyword, POSTS_LIMIT)
 
     return _run
