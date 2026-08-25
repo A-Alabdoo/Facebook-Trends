@@ -1,0 +1,4 @@
+.venv/
+fb_profile/
+__pycache__/
+.pytest_cache/
