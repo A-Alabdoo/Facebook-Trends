@@ -9,7 +9,7 @@ from urllib.parse import quote
 
 from scrapling.fetchers import DynamicSession
 
-from config import KEYWORDS_FILE, LOGIN_WAIT_SECONDS, MAX_IDLE_SCROLLS, POSTS_LIMIT, RAW_POSTS_FILE
+from config import KEYWORDS_FILE, MAX_IDLE_SCROLLS, POSTS_LIMIT, RAW_POSTS_FILE
 
 
 def load_existing_posts() -> list:
@@ -62,13 +62,13 @@ def needs_login(page) -> bool:
 def wait_for_manual_login(page, keyword: str) -> None:
     """Wait for the user to log in manually, then return to the keyword search."""
     if not needs_login(page):
+        print("Facebook session is already logged in. Starting extraction...")
         return
 
     print("Facebook login is required. Please log in manually in the opened browser window.")
-    print(f"The scraper will wait up to {LOGIN_WAIT_SECONDS} seconds, then continue automatically.")
-    deadline = time.time() + LOGIN_WAIT_SECONDS
-    while time.time() < deadline:
-        page.wait_for_timeout(3000)
+    while True:
+        input("After completing Facebook login, press Enter here to continue...")
+        page.wait_for_timeout(1000)
         if not needs_login(page):
             search_url = build_search_url(keyword)
             try:
@@ -78,8 +78,7 @@ def wait_for_manual_login(page, keyword: str) -> None:
             page.wait_for_timeout(3000)
             print("Facebook login detected. Continuing extraction...")
             return
-
-    raise TimeoutError("Timed out while waiting for manual Facebook login.")
+        print("Facebook still appears to require login. Finish login in the browser, then press Enter again.")
 
 
 def normalize_date(raw: str) -> str:
